@@ -11,8 +11,8 @@ const io = new Server(server, { maxHttpBufferSize: 1e4 });
 const rooms = new Map(); // one shared room per map+mode
 
 io.on('connection', sock => {
-  let room = null, pl = null;
-  const leave = () => { if (room && pl) { sock.leave(room.key); room.remove(pl); } room = pl = null; };
+  let room = null, pl = null, pt;
+  const leave = () => { if (room && pl) { sock.leave(room.key); room.remove(pl); } room = pl = null; clearTimeout(pt); };
 
   sock.on('join', o => {
     leave(); o = o || {};
@@ -29,10 +29,13 @@ io.on('connection', sock => {
   sock.on('dir', d => {
     const now = Date.now(); if (now - rw > 1000) { rw = now; rn = 0; } if (++rn > 30) return; // rate limit
     if (!pl || !pl.alive || !(d >= 0 && d <= 3) || d === (pl.dir + 2) % 4) return;
-    pl.dir = d | 0;
+    pl.want = d === pl.dir ? -1 : d | 0;
   });
   sock.on('respawn', () => { if (pl && !pl.alive && !room.ended) room.spawn(pl); });
-  sock.on('pause', v => { if (pl) pl.frozen = !!v; });
+  sock.on('pause', v => { // auto-kick if left paused/backgrounded for 90s
+    if (!pl) return; pl.frozen = !!v; clearTimeout(pt);
+    if (v) pt = setTimeout(() => { sock.emit('kicked'); leave(); }, 90000);
+  });
   sock.on('p', cb => typeof cb === 'function' && cb());
   sock.on('leave', leave);
   sock.on('disconnect', leave);

@@ -1,6 +1,6 @@
 // Three.js scene: instanced tiles (territory), instanced trails, player blobs, particles.
 import * as THREE from 'three';
-import { buildAvatar } from './avatar.js';
+import { buildAvatar, animate } from './avatar.js';
 const THEMES = { meadow: { bg: 0x9fe3ff, a: '#bfe3a6', b: '#b3da98' }, arena: { bg: 0x15122e, a: '#2b2756', b: '#332e63' }, mega: { bg: 0xffc9e3, a: '#fff3f8', b: '#ffe2ef' } };
 const MAXT = 4000, D = new THREE.Object3D(), WHITE = new THREE.Color('#fff');
 
@@ -67,7 +67,7 @@ export class Renderer {
     const x = cv.getContext('2d'); x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#000'; x.fillStyle = '#fff';
     x.strokeText(m.n, 128, 44); x.fillText(m.n, 128, 44);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
-    sp.scale.set(3, .75, 1); sp.position.y = 1.6;
+    sp.scale.set(3, .75, 1); sp.position.y = 2.1;
     g.add(body, ring, sp); this.scene.add(g);
     const p = { g, body, slot, tx: 0, ty: 0, alive: true, first: true, dir: 0, yaw: 0 }; this.players.set(slot, p); return p;
   }
@@ -103,7 +103,7 @@ export class Renderer {
       else { p.g.position.x += (p.tx - p.g.position.x) * k; p.g.position.z += (p.ty - p.g.position.z) * k; }
       const want = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][mine ? this.pred.dir : p.dir] || 0; let df = want - p.yaw; df = Math.atan2(Math.sin(df), Math.cos(df));
       p.yaw += df * Math.min(1, dt * 16); p.body.rotation.y = p.yaw;
-      p.g.visible = p.alive; p.body.position.y = .55 + Math.abs(Math.sin(t * 9 + p.slot)) * .12;
+      p.g.visible = p.alive; p.body.position.y = Math.abs(Math.sin(t * 13 + p.slot)) * .06; animate(p.body, t + p.slot);
     }
     const m = this.players.get(this.me); if (m) this.cp.lerp(m.g.position, Math.min(1, dt * 9));
     this.cam.position.set(this.cp.x, this.camH, this.cp.z + this.camH * .72); this.cam.lookAt(this.cp.x, 0, this.cp.z);

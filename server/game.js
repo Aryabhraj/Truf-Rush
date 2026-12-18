@@ -66,7 +66,7 @@ class Room {
       if (this.areaFree(x, y)) break;
     }
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.grid[(y + j) * s + x + i] = p.slot;
-    Object.assign(p, { x: x + .5, y: y + .5, cx: x, cy: y, hx: x, hy: y, dir: (Math.random() * 4) | 0, alive: true, trail: [], frozen: false });
+    Object.assign(p, { x: x + .5, y: y + .5, cx: x, cy: y, hx: x, hy: y, dir: (Math.random() * 4) | 0, alive: true, trail: [], frozen: false, want: -1 });
     this.dirty = true;
   }
   freeOwn(p) { const g = this.grid; for (let i = 0; i < g.length; i++) if (g[i] === p.slot) g[i] = 0; this.dirty = true; }
@@ -113,11 +113,18 @@ class Room {
   }
 
   move(p, dt) {
-    const s = this.size; let d = SPEED * dt;
-    while (d > 0 && p.alive) {
-      const st = Math.min(.4, d); d -= st;
-      p.x = Math.min(s - .01, Math.max(0, p.x + DX[p.dir] * st));
-      p.y = Math.min(s - .01, Math.max(0, p.y + DY[p.dir] * st));
+    const s = this.size; let d = SPEED * dt, guard = 0;
+    while (d > 1e-7 && p.alive && guard++ < 20) {
+      let st = Math.min(.4, d), turn = false;
+      if (p.want >= 0) { // queued turns happen at the centre of a cell, so you never skip into the next box
+        const pos = p.dir & 1 ? p.x : p.y, sg = p.dir === 1 || p.dir === 2 ? 1 : -1;
+        let dc = (Math.floor(pos) + .5 - pos) * sg; if (dc < -1e-6) dc += 1;
+        if (dc <= st) { st = Math.max(0, dc); turn = true; }
+      }
+      d -= st;
+      p.x = Math.min(s - .5, Math.max(.5, p.x + DX[p.dir] * st));
+      p.y = Math.min(s - .5, Math.max(.5, p.y + DY[p.dir] * st));
+      if (turn) { p.dir = p.want; p.want = -1; }
       const cx = p.x | 0, cy = p.y | 0;
       if (cx !== p.cx || cy !== p.cy) { p.cx = cx; p.cy = cy; this.enter(p, cy * s + cx); }
     }
@@ -133,7 +140,7 @@ class Room {
     return true;
   }
   think(p, dt) { // simple bot AI: wander out, then head home
-    p.ai -= dt; if (p.ai > 0) return; p.ai = .12 + Math.random() * .15;
+    p.ai -= dt; if (p.ai > 0) return; p.ai = .12 + Math.random() * .15; if (p.want >= 0) return;
     const s = this.size;
     if (this.grid[p.cy * s + p.cx] === p.slot && !p.trail.length) p.run = 5 + ((Math.random() * 16) | 0);
     const dirs = [0, 1, 2, 3].filter(d => d !== (p.dir + 2) % 4 && this.safe(p, d));
@@ -146,7 +153,7 @@ class Room {
         if (dist < best) { best = dist; pick = d; }
       }
     } else if (!dirs.includes(p.dir) || Math.random() < .15) pick = dirs[(Math.random() * dirs.length) | 0];
-    p.dir = pick;
+    p.want = pick !== p.dir ? pick : -1;
   }
 
   stats() {

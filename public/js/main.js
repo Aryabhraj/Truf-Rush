@@ -17,7 +17,7 @@ $('optSound').checked = S.sound; $('optMusic').checked = S.music; $('optLow').ch
 function group(id, fn) { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach(x => x.classList.remove('on')); b.classList.add('on'); fn(b.dataset.v); }; }
 group('maps', v => { map = v; r.init(r.size, v); }); group('modes', v => mode = v);
 const PRICE = { c: [0, 0, 40, 40, 80, 80, 150, 150, 250, 400], s: [0, 0, 50, 50], f: [0, 0, 0, 30], h: [0, 30, 100, 60, 30] };
-const LAB = { c: 'Color', s: 'Body', f: 'Face', h: 'Hat' }, NAMES = { s: ['Blob', 'Cube', 'Pyramid', 'Capsule'], f: ['Happy', 'Cool', 'Angry', 'Cute'], h: ['None', 'Cap', 'Crown', 'Horns', 'Antenna'] };
+const LAB = { c: 'Color', s: 'Body', f: 'Face', h: 'Hat' }, NAMES = { s: ['Kid', 'Blocky', 'Tall', 'Chunky'], f: ['Happy', 'Cool', 'Angry', 'Cute'], h: ['None', 'Cap', 'Crown', 'Horns', 'Antenna'] };
 function skins() {
   const box = $('skins'); box.innerHTML = '';
   for (const k of ['c', 's', 'f', 'h']) {
@@ -48,15 +48,15 @@ $('playBtn').onclick = play; $('restartBtn').onclick = play; $('retryBtn').oncli
 ['quitBtn', 'overQuit', 'vicQuit'].forEach(i => $(i).onclick = toMenu);
 
 // ---------- pause / mute ----------
-function pause(v) { if (!playing) return; paused = v; sock.emit('pause', v); show('pause', v); }
+function pause(v) { if (!playing) return; paused = v; sock.emit('pause', v); show('pause', v); snd.music(!v && S.music); }
 $('pauseBtn').onclick = () => pause(true); $('resumeBtn').onclick = () => pause(false);
 $('muteBtn').onclick = () => { const m = snd.sfx; snd.sfx = !m; snd.music(!m && S.music); $('muteBtn').textContent = m ? 'Unmute' : 'Mute'; };
 
 // ---------- input ----------
 const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 function steer(d) {
-  if (!playing || paused || !pred.on || d === pred.dir || d === (pred.dir + 2) % 4) return;
-  curDir = d; pred.turn(d); sock.emit('dir', d); // turn instantly on screen, tell the server
+  if (!playing || paused || !pred.on || d === (pred.dir + 2) % 4 || d === pred.want || (d === pred.dir && pred.want < 0)) return;
+  curDir = d; pred.turn(d); sock.emit('dir', d); // queued: happens at the centre of the current box
 }
 addEventListener('keydown', e => {
   if (e.code in KEYS && document.activeElement.id !== 'name') { steer(KEYS[e.code]); e.preventDefault(); }
@@ -104,3 +104,7 @@ sock.on('round', () => { curDir = -1; pred.ready = false; show('victory', false)
 let last = performance.now();
 (function loop(n) { const dt = Math.min(.05, (n - last) / 1000); last = n; pred.step(dt, r.size); r.frame(dt); requestAnimationFrame(loop); })(last);
 setInterval(() => { const t = performance.now(); sock.emit('p', () => { const rtt = performance.now() - t; pred.lat = Math.min(.25, Math.max(.02, pred.lat * .7 + (rtt / 2000 + .02) * .3)); }); }, 2000);
+// pause automatically when the app/tab goes to the background
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+addEventListener('pagehide', () => pause(true));
+sock.on('kicked', toMenu);
