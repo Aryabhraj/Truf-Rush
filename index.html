@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Turf Rush 3D</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+
+<div id="menu" class="screen"><div class="card">
+  <h1>Turf Rush</h1>
+  <input id="name" maxlength="12" placeholder="Your name" autocomplete="off">
+  <h3>Map</h3>
+  <div class="row" id="maps"><button data-v="meadow" class="on">Meadow</button><button data-v="arena">Neon Arena</button><button data-v="mega">Candy Mega</button></div>
+  <h3>Mode</h3>
+  <div class="row" id="modes"><button data-v="classic" class="on">Classic 3:00</button><button data-v="endless">Endless</button></div>
+  <h3>Skins <b id="coinsMenu"></b></h3>
+  <div class="row" id="skins"></div>
+  <div class="row opts">
+    <label><input type="checkbox" id="optSound"> Effects</label>
+    <label><input type="checkbox" id="optMusic"> Music</label>
+    <label><input type="checkbox" id="optLow"> Low-power graphics</label>
+  </div>
+  <button id="playBtn" class="big">Play</button>
+  <p class="hint">Move with WASD or arrow keys, or swipe on touch screens. Leave your land, loop back, and keep what you enclose.</p>
+</div></div>
+
+<div id="hud" class="hidden">
+  <div class="top">
+    <div class="pill" id="timer">3:00</div>
+    <div class="pill big2" id="pct">0%</div>
+    <div class="pill">Coins <span id="coinsHud">0</span></div>
+    <div class="pill">Kills <span id="kills">0</span></div>
+    <button class="pill" id="muteBtn">Mute</button>
+    <button class="pill" id="pauseBtn">Pause</button>
+  </div>
+  <div id="lb"></div>
+</div>
+<div id="joy" class="hidden"></div>
+
+<div id="pause" class="screen hidden"><div class="card small"><h2>Paused</h2>
+  <button class="big" id="resumeBtn">Resume</button>
+  <button id="restartBtn">Restart</button><button id="quitBtn">Main menu</button>
+  <p class="hint">Your character is frozen while paused, but its trail can still be cut.</p></div></div>
+
+<div id="over" class="screen hidden"><div class="card small"><h2>You were eliminated</h2>
+  <p id="overMsg"></p><button class="big" id="retryBtn">Respawn</button><button id="overQuit">Main menu</button></div></div>
+
+<div id="victory" class="screen hidden"><div class="card small"><h2 id="vicTitle"></h2>
+  <ol id="vicList"></ol><p class="hint">A new round starts in a few seconds.</p><button id="vicQuit">Main menu</button></div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="js/main.js"></script>
+</body></html>
