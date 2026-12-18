@@ -14,7 +14,7 @@ class Room {
     this.grid = new Uint8Array(n); this.trail = new Uint8Array(n);
     this.bySlot = []; this.ended = false; this.dirty = true;
     this.start = Date.now(); this.last = Date.now(); this.lbAt = 0; this.gridAt = 0;
-    this.timer = setInterval(() => this.tick(), 50);
+    this.timer = setInterval(() => this.tick(), 33);
   }
   all() { return this.bySlot.filter(Boolean); }
   humans() { return this.all().filter(p => !p.bot); }
@@ -38,7 +38,7 @@ class Room {
     const bots = this.all().filter(p => p.bot);
     while (bots.length > want) this.drop(bots.pop());
     while (bots.length < want) {
-      const b = { bot: true, name: BOT_NAMES[botId++ % BOT_NAMES.length], color: PAL[(botId * 3) % PAL.length] };
+      const b = { bot: true, name: BOT_NAMES[botId++ % BOT_NAMES.length], color: PAL[(botId * 3) % PAL.length], av: { s: (Math.random() * 4) | 0, f: (Math.random() * 4) | 0, h: (Math.random() * 5) | 0 } };
       this.add2(b); bots.push(b);
     }
   }
@@ -50,7 +50,7 @@ class Room {
     b.trail = []; b.kills = 0; b.alive = false; b.pct = 0; b.ai = 0; b.run = 8;
     this.spawn(b);
   }
-  meta() { this.io.to(this.key).emit('meta', this.all().map(p => [p.slot, p.name, p.color])); }
+  meta() { this.io.to(this.key).emit('meta', this.all().map(p => [p.slot, p.name, p.color, p.av.s, p.av.f, p.av.h])); }
 
   areaFree(x, y) {
     const s = this.size;

@@ -1,5 +1,6 @@
 // Three.js scene: instanced tiles (territory), instanced trails, player blobs, particles.
 import * as THREE from 'three';
+import { buildAvatar } from './avatar.js';
 const THEMES = { meadow: { bg: 0x9fe3ff, a: '#bfe3a6', b: '#b3da98' }, arena: { bg: 0x15122e, a: '#2b2756', b: '#332e63' }, mega: { bg: 0xffc9e3, a: '#fff3f8', b: '#ffe2ef' } };
 const MAXT = 4000, D = new THREE.Object3D(), WHITE = new THREE.Color('#fff');
 
@@ -35,7 +36,7 @@ export class Renderer {
     this.scene.add(this.tiles, this.trails); this.paint();
   }
   col(s) { return this.cols[s] || (this.cols[s] = new THREE.Color((this.meta[s] || {}).c || '#ffffff')); }
-  setMeta(m) { this.meta = m; this.cols = {}; if (this.tiles) this.paint(); }
+  setMeta(m) { this.meta = m; this.cols = {}; for (const p of this.players.values()) this.scene.remove(p.g); this.players.clear(); if (this.tiles) this.paint(); }
   cell(i) {
     const s = this.size, g = this.grid, x = i % s, y = (i / s) | 0, o = g ? g[i] : 0; let h = .3, c;
     if (o) {
@@ -59,7 +60,7 @@ export class Renderer {
   mk(slot) {
     const m = this.meta[slot]; if (!m) return null;
     const col = this.col(slot), g = new THREE.Group();
-    const body = new THREE.Mesh(this.sph, new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: .25 }));
+    const body = buildAvatar(m.a, col);
     const ring = new THREE.Mesh(this.ring, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .7 }));
     ring.position.y = .02;
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -68,13 +69,13 @@ export class Renderer {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
     sp.scale.set(3, .75, 1); sp.position.y = 1.6;
     g.add(body, ring, sp); this.scene.add(g);
-    const p = { g, body, slot, tx: 0, ty: 0, alive: true, first: true }; this.players.set(slot, p); return p;
+    const p = { g, body, slot, tx: 0, ty: 0, alive: true, first: true, dir: 0, yaw: 0 }; this.players.set(slot, p); return p;
   }
   setState(st, me) {
     this.me = me; const s = this.size, seen = new Set(); let n = 0;
-    for (const [slot, x, y, , alive, tr] of st.p) {
+    for (const [slot, x, y, dir, alive, tr] of st.p) {
       seen.add(slot); const p = this.players.get(slot) || this.mk(slot); if (!p) continue;
-      p.tx = x; p.ty = y; p.alive = !!alive;
+      p.tx = x; p.ty = y; p.alive = !!alive; p.dir = dir;
       if (p.first || Math.abs(p.g.position.x - x) > 4 || Math.abs(p.g.position.z - y) > 4) { p.g.position.set(x, 0, y); p.first = false; }
       const c = this.tc.copy(this.col(slot)).lerp(WHITE, .15);
       for (const i of tr) {
@@ -95,12 +96,16 @@ export class Renderer {
     }
   }
   frame(dt) {
-    const t = performance.now() / 1000, k = Math.min(1, dt * 18);
+    const t = performance.now() / 1000, k = Math.min(1, dt * 14);
     for (const p of this.players.values()) {
-      p.g.position.x += (p.tx - p.g.position.x) * k; p.g.position.z += (p.ty - p.g.position.z) * k;
+      const mine = p.slot === this.me && this.pred && this.pred.ready;
+      if (mine) p.g.position.set(this.pred.x, 0, this.pred.y);
+      else { p.g.position.x += (p.tx - p.g.position.x) * k; p.g.position.z += (p.ty - p.g.position.z) * k; }
+      const want = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][mine ? this.pred.dir : p.dir] || 0; let df = want - p.yaw; df = Math.atan2(Math.sin(df), Math.cos(df));
+      p.yaw += df * Math.min(1, dt * 16); p.body.rotation.y = p.yaw;
       p.g.visible = p.alive; p.body.position.y = .55 + Math.abs(Math.sin(t * 9 + p.slot)) * .12;
     }
-    const m = this.players.get(this.me); if (m) this.cp.lerp(m.g.position, Math.min(1, dt * 5));
+    const m = this.players.get(this.me); if (m) this.cp.lerp(m.g.position, Math.min(1, dt * 9));
     this.cam.position.set(this.cp.x, this.camH, this.cp.z + this.camH * .72); this.cam.lookAt(this.cp.x, 0, this.cp.z);
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i]; p.life -= dt; p.vy -= 15 * dt;
