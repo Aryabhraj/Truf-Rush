@@ -56,7 +56,7 @@ $('muteBtn').onclick = () => { const m = snd.sfx; snd.sfx = !m; snd.music(!m && 
 const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 function steer(d) {
   if (!playing || paused || !pred.on || d === (pred.dir + 2) % 4 || d === pred.want || (d === pred.dir && pred.want < 0)) return;
-  curDir = d; pred.turn(d); sock.emit('dir', d); // queued: happens at the centre of the current box
+  curDir = d; const h = pred.dir, tc = pred.turn(d); sock.emit('dir', d, tc, h); // queued: happens at the centre of the current box
 }
 addEventListener('keydown', e => {
   if (e.code in KEYS && document.activeElement.id !== 'name') { steer(KEYS[e.code]); e.preventDefault(); }
@@ -73,7 +73,7 @@ cv.addEventListener('touchend', () => { t0 = null; show('joy', false); });
 // ---------- network ----------
 const fmt = t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 sock.on('init', o => {
-  me = o.slot; r.init(o.size, o.map); curDir = -1; playing = true; paused = false; pred.ready = false; prev.stop();
+  me = o.slot; r.init(o.size, o.map); curDir = -1; playing = true; paused = false; pred.ready = false; pred.speed = o.speed || 5; prev.stop();
   ['menu', 'pause', 'over', 'victory'].forEach(i => show(i, false)); show('hud', true); snd.music(S.music);
 });
 sock.on('meta', m => { meta = {}; m.forEach(([s, n, c, a, b, d]) => meta[s] = { n, c, a: { s: a, f: b, h: d } }); r.setMeta(meta); });

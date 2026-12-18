@@ -3,7 +3,7 @@ const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]; // 0=up 1=right 2=down 3=left
 const PAL = ['#ff4d6d','#4dabff','#ffd24d','#4dff9e','#b84dff','#ff8f4d','#4dfff0','#ff4de1','#a6ff4d','#ffffff'];
 const MAPS = { meadow: { size: 60 }, arena: { size: 80 }, mega: { size: 100 } };
 const MODES = { classic: 180, endless: 0 }; // seconds (0 = no limit)
-const SPEED = 6.5, MIN_PLAYERS = 6, BOT_NAMES = ['Zip','Nova','Blitz','Pixel','Rex','Luna','Orbit','Kiwi','Jet','Mochi'];
+const SPEED = 5, MIN_PLAYERS = 6, BOT_NAMES = ['Zip','Nova','Blitz','Pixel','Rex','Luna','Orbit','Kiwi','Jet','Mochi'];
 let botId = 0;
 
 class Room {
@@ -66,7 +66,7 @@ class Room {
       if (this.areaFree(x, y)) break;
     }
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.grid[(y + j) * s + x + i] = p.slot;
-    Object.assign(p, { x: x + .5, y: y + .5, cx: x, cy: y, hx: x, hy: y, dir: (Math.random() * 4) | 0, alive: true, trail: [], frozen: false, want: -1 });
+    Object.assign(p, { x: x + .5, y: y + .5, cx: x, cy: y, hx: x, hy: y, dir: (Math.random() * 4) | 0, alive: true, trail: [], frozen: false, want: -1, wantAt: -1 });
     this.dirty = true;
   }
   freeOwn(p) { const g = this.grid; for (let i = 0; i < g.length; i++) if (g[i] === p.slot) g[i] = 0; this.dirty = true; }
@@ -112,22 +112,45 @@ class Room {
     if (!p.bot) { p.sock.emit('cap', gain); this.reward(p, Math.ceil(gain / 8)); }
   }
 
-  move(p, dt) {
-    const s = this.size; let d = SPEED * dt, guard = 0;
+  move(p, dt) { this.advance(p, SPEED * dt); }
+  advance(p, d) {
+    const s = this.size; let guard = 0;
     while (d > 1e-7 && p.alive && guard++ < 20) {
       let st = Math.min(.4, d), turn = false;
-      if (p.want >= 0) { // queued turns happen at the centre of a cell, so you never skip into the next box
-        const pos = p.dir & 1 ? p.x : p.y, sg = p.dir === 1 || p.dir === 2 ? 1 : -1;
-        let dc = (Math.floor(pos) + .5 - pos) * sg; if (dc < -1e-6) dc += 1;
+      if (p.want >= 0) { // turns happen at the centre of a cell (the cell the player chose, if known)
+        const pos = p.dir & 1 ? p.x : p.y, sg = p.dir === 1 || p.dir === 2 ? 1 : -1; let dc;
+        if (p.wantAt >= 0) dc = Math.max(0, (p.wantAt + .5 - pos) * sg); else { dc = (Math.floor(pos) + .5 - pos) * sg; if (dc < -1e-6) dc += 1; }
         if (dc <= st) { st = Math.max(0, dc); turn = true; }
       }
       d -= st;
       p.x = Math.min(s - .5, Math.max(.5, p.x + DX[p.dir] * st));
       p.y = Math.min(s - .5, Math.max(.5, p.y + DY[p.dir] * st));
-      if (turn) { p.dir = p.want; p.want = -1; }
+      if (turn) { p.dir = p.want; p.want = -1; p.wantAt = -1; }
       const cx = p.x | 0, cy = p.y | 0;
       if (cx !== p.cx || cy !== p.cy) { p.cx = cx; p.cy = cy; this.enter(p, cy * s + cx); }
     }
+  }
+  // Player input: turn to d at cell tc (along the current heading h). Network delay can make the server pass that
+  // cell first, so we step back to it and continue in the new direction. This keeps client and server identical.
+  steer(p, d, tc, h) {
+    if (!p.alive || !(d >= 0 && d <= 3) || d === (p.dir + 2) % 4) return;
+    if (d === p.dir) { p.want = -1; p.wantAt = -1; return; }
+    p.want = d; p.wantAt = -1;
+    if (h !== p.dir || !Number.isInteger(tc) || tc < 0 || tc >= this.size) return; // fallback: next cell centre
+    const horiz = p.dir & 1, sg = p.dir === 1 || p.dir === 2 ? 1 : -1, s = this.size, g = this.grid;
+    const dc = (tc + .5 - (horiz ? p.x : p.y)) * sg;
+    if (dc > 6) return;
+    if (dc >= -1e-6) { p.wantAt = tc; return; }   // not reached yet: turn exactly there
+    if (-dc > 3) return;                           // too late to rewind
+    const cur = horiz ? p.cx : p.cy, cells = [];
+    for (let k = cur; k !== tc && cells.length < 8; k -= sg) cells.push(horiz ? p.cy * s + k : k * s + p.cx);
+    let k = p.trail.length;
+    for (const idx of cells) { if (k > 0 && p.trail[k - 1] === idx) k--; else if (g[idx] !== p.slot) return; }
+    for (let j = p.trail.length - 1; j >= k; j--) this.trail[p.trail[j]] = 0;
+    p.trail.length = k;
+    if (horiz) { p.x = tc + .5; p.cx = tc; } else { p.y = tc + .5; p.cy = tc; }
+    p.dir = d; p.want = -1; p.wantAt = -1;
+    this.advance(p, -dc);
   }
 
   safe(p, d) {
@@ -191,4 +214,4 @@ class Room {
     if (now - this.lbAt > 500) { this.lbAt = now; this.io.to(this.key).emit('lb', this.stats().map(p => [p.slot, p.pct, p.kills])); }
   }
 }
-module.exports = { Room, MAPS, MODES, PAL };
+module.exports = { Room, MAPS, MODES, PAL, SPEED };

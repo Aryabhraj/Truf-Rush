@@ -1,6 +1,6 @@
 const path = require('path'), http = require('http'), express = require('express');
 const { Server } = require('socket.io');
-const { Room, MAPS, MODES, PAL } = require('./game');
+const { Room, MAPS, MODES, PAL, SPEED } = require('./game');
 
 const app = express();
 app.use('/three', express.static(path.join(__dirname, '../node_modules/three/build')));
@@ -22,14 +22,14 @@ io.on('connection', sock => {
     const a = o.av || {}, cl = (v, n) => Math.min(n - 1, Math.max(0, v | 0));
     pl = { sock, bot: false, name: String(o.name || 'Player').replace(/[<>]/g, '').slice(0, 12) || 'Player', color: PAL[cl(a.c, PAL.length)], av: { s: cl(a.s, 4), f: cl(a.f, 4), h: cl(a.h, 5) } };
     sock.join(key); room.add(pl);
-    sock.emit('init', { slot: pl.slot, size: room.size, map, mode });
+    sock.emit('init', { slot: pl.slot, size: room.size, map, mode, speed: SPEED });
     sock.emit('g', Buffer.from(room.grid));
   });
   let rn = 0, rw = Date.now();
-  sock.on('dir', d => {
+  sock.on('dir', (d, tc, h) => {
     const now = Date.now(); if (now - rw > 1000) { rw = now; rn = 0; } if (++rn > 30) return; // rate limit
     if (!pl || !pl.alive || !(d >= 0 && d <= 3) || d === (pl.dir + 2) % 4) return;
-    pl.want = d === pl.dir ? -1 : d | 0;
+    room.steer(pl, d | 0, tc, h);
   });
   sock.on('respawn', () => { if (pl && !pl.alive && !room.ended) room.spawn(pl); });
   sock.on('pause', v => { // auto-kick if left paused/backgrounded for 90s
